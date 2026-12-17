@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from torch.utils.cpp_extension import BuildExtension, CUDAExtension, ROCM_HOME
 from setuptools import find_packages, setup
 from setuptools.command.build_ext import build_ext
-from pkg_resources import packaging
+import packaging.version
 from get_version import get_version, get_dtk_version
 
 
@@ -446,6 +446,7 @@ setup(
     version=VERSION,
     description="Model training performance optimization for the DAS software stack",
     packages=find_packages(),
+    license_files=["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "third_party/licenses/*.txt"],
     include_package_data=True,
     package_data={
         "turbo_physai": [
@@ -455,6 +456,8 @@ setup(
             "optimizations/common/configs/.*.generation.json",
             "optimizations/common/*/configs/.*.generation.json",
             "optimizations/models/*/configs/.*.generation.json",
+            "optimizations/models/lingbot_va/flex_assets/manifest.json",
+            "optimizations/models/lingbot_va/flex_assets/templates/*.jinja",
             # _sitedir is deliberately not a package: it must contribute
             # sitecustomize.py to PYTHONPATH without being importable itself.
             "bootstrap/_sitedir/sitecustomize.py",
