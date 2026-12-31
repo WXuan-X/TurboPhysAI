@@ -4,14 +4,14 @@
   "model_commit": "7c6ffa9bfc4b83582cafc860fab4c82cc7deeeeb",
   "config": {
     "path": "optimization_213.yaml",
-    "sha256": "964bbfebf6d0972bc3bb16489812fbd88d9e0b3e7b2899794aac704dbac6b3bb"
+    "sha256": "df2c245e920cd4e17a14be22397602fa593fa7a52cc0759a0c2dd0c487955df9"
   },
   "inputs": [
     {
       "role": "recipe",
       "base": "package",
       "path": "optimizations/models/lingbot_va/configs/recipe_213.yaml",
-      "sha256": "71556aa350249fbceeb606d7dec988194203175ab4f24e7412b862d12c31b291"
+      "sha256": "3a6530c71e9eb6691e368390925355f3b896b4904441e90661a5a17268d8c3f3"
     },
     {
       "role": "catalog",

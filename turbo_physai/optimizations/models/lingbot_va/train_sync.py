@@ -2,13 +2,12 @@
 from contextlib import ExitStack
 import functools
 import gc
-import time
 import torch
 import torch.distributed as dist
 from tqdm import tqdm
 from train import logger, dist_mean, dist_max
 
-def train(self, *, prepare_fsdp=None, step_timing=False):
+def train(self, *, prepare_fsdp=None):
     """Main training loop - train by steps instead of epochs."""
     logger.info(f"Starting training for {self.config.num_steps} steps...")
     self.transformer.train()
@@ -29,17 +28,7 @@ def train(self, *, prepare_fsdp=None, step_timing=False):
 
     while self.step < self.config.num_steps:
         # Get next batch (handles epoch reset automatically)
-        if step_timing:
-            fetch_start = time.perf_counter()
-            if step_in_accumulation == 0:
-                step_start = fetch_start
-                epoch = getattr(self.train_loader.sampler, "epoch", None)
-                data_ms = peak_fetch_ms = gc_ms = cache_ms = 0.0
         batch = self._get_next_batch()
-        if step_timing:
-            wait = (time.perf_counter() - fetch_start) * 1000
-            data_ms += wait
-            peak_fetch_ms = max(peak_fetch_ms, wait)
 
         if prepare_fsdp is not None:
             prepare_fsdp(step_in_accumulation)
@@ -67,12 +56,8 @@ def train(self, *, prepare_fsdp=None, step_timing=False):
 
             torch.cuda.synchronize()
             if self.config.gc_interval > 0 and self.step % self.config.gc_interval == 0:
-                before_cache = time.perf_counter()
                 torch.cuda.empty_cache()
-                before_gc = time.perf_counter()
                 gc.collect()
-                cache_ms = (before_gc - before_cache) * 1000
-                gc_ms = (time.perf_counter() - before_gc) * 1000
 
             if self.config.rank == 0:
                 total_norm = losses['total_norm']
@@ -103,26 +88,18 @@ def train(self, *, prepare_fsdp=None, step_timing=False):
 
         if losses['should_log'] and dist.is_initialized():
             dist.barrier()
-        if step_timing and losses['should_log']:
-            wall_ms = (time.perf_counter() - step_start) * 1000
-            changed = epoch != getattr(self.train_loader.sampler, "epoch", None)
-            print(f"[StepTiming] rank={self.config.rank} step={self.step - 1} "
-                  f"wall_ms={wall_ms:.2f} data_ms={data_ms:.2f} peak_fetch_ms={peak_fetch_ms:.2f} "
-                  f"epoch_change={int(changed)} cache_ms={cache_ms:.2f} gc_ms={gc_ms:.2f}",
-                  flush=True)
 
     progress_bar.close()
     logger.info("Training completed!")
 
 def sync_wrapper(original, options):
-    if set(options) - {"length_balancing", "disable_auto_gc", "gc_timing", "sync_mask_sizes",
-                       "persistent_workers", "libero_gfx936_balance", "step_timing",
+    if set(options) - {"length_balancing", "disable_auto_gc", "sync_mask_sizes",
+                       "persistent_workers", "libero_gfx936_balance",
                        "interstep_balance",
                        "retain_params_during_accumulation"}:
         raise ValueError("Unknown train_sync options")
     balance = options.get("length_balancing", False)
     disable = options.get("disable_auto_gc", False)
-    timing = options.get("gc_timing", False)
     for key, value in options.items():
         if type(value) is not bool:
             raise ValueError(f"{key} must be bool")
@@ -132,8 +109,6 @@ def sync_wrapper(original, options):
         apply_thread_affinity()
         accumulate = self.gradient_accumulation_steps > 1
         run = train if accumulate else original
-        if accumulate and options.get("step_timing", False):
-            run = functools.partial(run, step_timing=True)
         if (accumulate and options.get("persistent_workers", False)
                 and getattr(self, "train_loader_iter", None) is None):
             from .sampling import persistent_loader
@@ -159,12 +134,9 @@ def sync_wrapper(original, options):
             install_length_balancing(self.train_loader, self.gradient_accumulation_steps,
                                      balance_work=work, total_steps=total_steps)
         with ExitStack() as stack:
-            if disable or timing:
+            if disable and self.config.gc_interval > 0:
                 from ...common.gc_control import training_gc
-                stack.enter_context(training_gc(
-                    self.train_loader, rank=self.config.rank, current_step=lambda: self.step,
-                    disable=disable and self.config.gc_interval > 0, timing=timing,
-                ))
+                stack.enter_context(training_gc(self.train_loader))
             if options.get("sync_mask_sizes", False) and self.config.world_size > 1:
                 from .mask_sync import synchronized_masks
                 stack.enter_context(synchronized_masks(self))

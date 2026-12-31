@@ -51,8 +51,6 @@ optimization_groups:
     persistent_workers: true
     libero_gfx936_balance: true
     interstep_balance: true
-    step_timing: false
     disable_auto_gc: true
-    gc_timing: false
     sync_mask_sizes: true
     retain_params_during_accumulation: true

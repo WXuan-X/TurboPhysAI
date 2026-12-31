@@ -20,14 +20,15 @@ def test_cache_replay_and_derivatives(monkeypatch):
         calls.append(x.shape)
         return F.gelu(torch.addmm(b, x, w.t()), approximate="tanh")
     monkeypatch.setattr(ffn_lt, "_launch", launch)
-    monkeypatch.setattr(ffn_lt, "_counts", [0, 0, 0])
     first = torch.nn.Linear(8, 16)
     second = torch.nn.Linear(16, 8)
     x = torch.randn(4, 8, requires_grad=True)
     args = (x, *first.parameters(), *second.parameters())
     g = torch.randn_like(x)
+    passes = []
     def ffn(x):
         cache, replay = ffn_lt._pass.get()
+        passes.append(replay)
         act = ffn_lt._CheckpointGelu.apply(x, first.weight, first.bias, cache, replay)
         return second(act)
     # Two outstanding forwards must have independent caches. Recompute in reverse order.
@@ -39,8 +40,8 @@ def test_cache_replay_and_derivatives(monkeypatch):
         torch.testing.assert_close(actual, expected, rtol=0, atol=0)
         torch.testing.assert_close(torch.autograd.grad(actual, args, g),
                                    torch.autograd.grad(expected, args, g), rtol=0, atol=0)
+    assert passes == [False, False, True, True]
     assert len(calls) == 2
-    assert ffn_lt.counts() == (2, 2, 2)
     assert ffn_lt._pass.get() is None
 
 

@@ -19,8 +19,7 @@ class Trainer:
         return dict(batch_dict, chunk_size=self.config.rank, window_size=0)
 
 
-def test_rank_and_resume_consistency(monkeypatch, capsys):
-    monkeypatch.setenv("ENABLE_TORCH_PROFILER", "1")
+def test_rank_and_resume_consistency(capsys):
     state = random.getstate()
     for rank in range(8):
         trainer = Trainer(rank)
@@ -34,7 +33,7 @@ def test_rank_and_resume_consistency(monkeypatch, capsys):
                     )
         assert "_prepare_input_dict" not in vars(trainer)
     assert random.getstate() == state
-    assert len({line.split("last=")[1] for line in capsys.readouterr().out.splitlines()}) == 1
+    assert not capsys.readouterr().out
     schedule = {mask_sizes(42, i, 10, j) for i in range(310) for j in range(10)}
     assert all(1 <= c <= 4 and 4 <= w <= 64 for c, w in schedule)
     assert len(schedule) > 200

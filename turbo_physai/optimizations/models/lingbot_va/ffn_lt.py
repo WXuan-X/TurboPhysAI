@@ -9,11 +9,6 @@ from pathlib import Path
 import torch
 
 _pass = contextvars.ContextVar("lt_ffn_pass", default=None)
-_counts = [0, 0, 0]
-
-
-def counts():
-    return tuple(_counts)
 
 
 @functools.lru_cache(None)
@@ -66,11 +61,9 @@ class _CheckpointGelu(torch.autograd.Function):
         ctx.save_for_backward(x, weight, bias)
         if replay:
             # FC2 needs the original, rounded activation for its weight gradient.
-            _counts[1] += 1
             return cache.pop("activation")
         y = _launch(x, weight, bias)
         cache["activation"] = y.detach()
-        _counts[0] += 1
         return y
 
     @staticmethod
@@ -81,7 +74,6 @@ class _CheckpointGelu(torch.autograd.Function):
         z = torch.addmm(bias, x, weight.t())
         dz = torch.ops.aten.gelu_backward.default(dy, z, approximate="tanh")
         del z
-        _counts[2] += 1
         return dz.mm(weight), dz.t().mm(x), dz.sum(0), None, None
 
 

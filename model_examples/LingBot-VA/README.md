@@ -124,7 +124,7 @@ bash "$TURBO_PHYSAI_ROOT/model_examples/LingBot-VA/run_8card.sh"
 | `rotary_compile`、`pointwise_compile` | `paired_rope`、`fuse_cast_bias`、`inline_modulation` 分别控制成对旋转、类型转换与偏置相加、偏置与调制融合。输入不匹配时沿用原计算。 |
 | `selective_checkpoint` | `adaptive_checkpoint` 可选 `off`、`standard`、`short`。按 30 层、3072 隐藏维度、至少 63 GiB 的 gfx936 设定显存预算。短序列允许保留更多激活。显存不足时先改为 `off`。 |
 | `fsdp_residency` | 每次预取后续一层，ReduceScatter 使用两个输入缓冲区。对应 FSDP2 接口缺失时保留原调度。 |
-| `train_sync` | 累积期间复用参数，最后一次反向恢复分片。启用持久 worker、长度均衡和跨卡掩码同步。仅在训练作用域暂停自动 GC，按模型的正数 `gc_interval` 手动回收。`step_timing` 与 `gc_timing` 默认关闭。 |
+| `train_sync` | 累积期间复用参数，最后一次反向恢复分片。启用持久 worker、长度均衡和跨卡掩码同步。仅在训练作用域暂停自动 GC，按模型的正数 `gc_interval` 手动回收。 |
 
 LIBERO 启动时，脚本在 torchrun 之前检查 gfx936 架构以及 hipBLASLt、Tensile 和调优表的 SHA-256。用户提供的调优文件优先，校验失败则保留库默认值。`LINGBOT_DTK_GEMM=0` 可关闭该表。只有验证通过且满足 8 卡、每卡 batch size 1、累积 10 次等条件时，才使用对应的 GEMM 和稀疏块成本模型。跨步重排仅用于从第 0 步开始的训练。采样和掩码同步会改变随机训练轨迹，逐步精度对照应关闭重排、掩码同步与持久 worker。
 

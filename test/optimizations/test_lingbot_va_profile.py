@@ -45,7 +45,7 @@ def test_no_legacy_template_on_213():
     groups = {g["id"]: g for g in cfg["optimization_groups"]}
     assert "lingbot_va.flex_template_backend" not in groups
     assert groups["lingbot_va.attention_backend"]["options"]["native_flex"]
-    assert not groups["lingbot_va.train_sync"]["options"]["step_timing"]
+    assert groups["lingbot_va.train_sync"]["options"]["disable_auto_gc"]
     assert cfg["compatibility"]["dependencies"]["torch"] == "==2.13.0"
 
 

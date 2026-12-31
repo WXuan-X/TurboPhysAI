@@ -110,13 +110,11 @@ optimization_groups:
   enabled: true
   options:
     disable_auto_gc: true
-    gc_timing: false
     interstep_balance: true
     length_balancing: true
     libero_gfx936_balance: true
     persistent_workers: true
     retain_params_during_accumulation: true
-    step_timing: false
     sync_mask_sizes: true
   trust:
     source_hashes:
