@@ -18,11 +18,15 @@ TurboPhysAI 的 LingBot-VA 优化基于官方仓库 commit `7c6ffa9bfc4b83582caf
 
 ### 3.2 安装 LingBot-VA 训练依赖
 
-镜像已提供 HCU 版 PyTorch、Triton 和 FlashAttention，其余训练依赖见 [requirements.txt](requirements.txt)。将 `TURBO_PHYSAI_ROOT` 设置为容器内的 TurboPhysAI 仓库路径：
+镜像已提供 HCU 版 PyTorch、Triton 和 FlashAttention。按镜像版本选择依赖文件。2.10 沿用 [requirements.txt](requirements.txt)，2.13.0 使用 [requirements-torch213.txt](requirements-torch213.txt)。将 `TURBO_PHYSAI_ROOT` 设置为容器内的 TurboPhysAI 仓库路径。
 
 ```bash
 export TURBO_PHYSAI_ROOT=/path/to/TurboPhysAI
-python3 -m pip install --no-deps -r "$TURBO_PHYSAI_ROOT/model_examples/LingBot-VA/requirements.txt"
+req=requirements.txt
+if [[ "$(python3 -c 'from importlib.metadata import version; print(version("torch").split("+")[0])')" == 2.13.0 ]]; then
+  req=requirements-torch213.txt
+fi
+python3 -m pip install --no-deps -r "$TURBO_PHYSAI_ROOT/model_examples/LingBot-VA/$req"
 python3 -m pip check
 ```
 
@@ -109,3 +113,33 @@ bash "$TURBO_PHYSAI_ROOT/model_examples/LingBot-VA/run_8card.sh"
 ```
 
 优化应用状态的确认方法见[快速开始：通过日志确认优化状态](../../docs/zh/get_started/quick_start.md#3-通过日志确认优化状态)。
+
+### 7.2 PyTorch 2.13.0 的配置和回退
+
+标准脚本在 PyTorch 2.13.0 环境自动选择 [optimization_213.yaml](../../turbo_physai/optimizations/models/lingbot_va/configs/optimization_213.yaml)。训练使用 Diffusers 0.43.0、Transformers 5.27.1。请核对日志中配置 ID 为 `model.lingbot_va.hcu.torch213` 且 `applied=8`。直接调用 CLI 时，需要在 `--model lingbot_va` 后传入 `--optimization-config` 指向该文件。原 2.10 配置及其模板版本检查保持不变。
+
+| 优化组 | 配置与适用条件 |
+|---|---|
+| `attention_backend` | `native_flex` 将默认分块交给当前 Inductor，保留显式 kernel 参数。包含 [pytorch-das #66](https://github.com/HYGON-AI/pytorch-das/pull/66) 的构建可由组件调优，其他构建使用自身实现。 |
+| `rotary_compile`、`pointwise_compile` | `paired_rope`、`fuse_cast_bias`、`inline_modulation` 分别控制成对旋转、类型转换与偏置相加、偏置与调制融合。输入不匹配时沿用原计算。 |
+| `selective_checkpoint` | `adaptive_checkpoint` 可选 `off`、`standard`、`short`。按 30 层、3072 隐藏维度、至少 63 GiB 的 gfx936 设定显存预算。短序列允许保留更多激活。显存不足时先改为 `off`。 |
+| `fsdp_residency` | 每次预取后续一层，ReduceScatter 使用两个输入缓冲区。对应 FSDP2 接口缺失时保留原调度。 |
+| `train_sync` | 累积期间复用参数，最后一次反向恢复分片。启用持久 worker、长度均衡和跨卡掩码同步。仅在训练作用域暂停自动 GC，按模型的正数 `gc_interval` 手动回收。`step_timing` 与 `gc_timing` 默认关闭。 |
+
+LIBERO 启动时，脚本在 torchrun 之前检查 gfx936 架构以及 hipBLASLt、Tensile 和调优表的 SHA-256。用户提供的调优文件优先，校验失败则保留库默认值。`LINGBOT_DTK_GEMM=0` 可关闭该表。只有验证通过且满足 8 卡、每卡 batch size 1、累积 10 次等条件时，才使用对应的 GEMM 和稀疏块成本模型。跨步重排仅用于从第 0 步开始的训练。采样和掩码同步会改变随机训练轨迹，逐步精度对照应关闭重排、掩码同步与持久 worker。
+
+FFN 的 GELU_BIAS 实验默认关闭。可在源码安装中从 `turbo_physai/optimizations/models/lingbot_va/blas/ffn` 运行 `bash build.sh`，再设置 `LINGBOT_FFN_LT=1`。它还依赖校验成功的调优表和自适应重算。发布包不包含本机生成的共享库。
+
+### 7.3 重新生成配置
+
+在 TurboPhysAI 根目录执行。使用指定提交的干净模型副本生成，训练数据路径在另一个运行副本中设置。
+
+```bash
+D=turbo_physai/optimizations/models/lingbot_va/configs
+export PYTHONPATH="$CLEAN_LINGBOT_ROOT/wan_va:$CLEAN_LINGBOT_ROOT${PYTHONPATH:+:$PYTHONPATH}"
+turbo-physai optimization generate --recipe "$D/recipe_213.yaml" \
+  --repo "$CLEAN_LINGBOT_ROOT" --commit 7c6ffa9bfc4b83582cafc860fab4c82cc7deeeeb \
+  --output "$D/optimization_213.yaml" --force
+turbo-physai optimization check --generated-only "$D/optimization_213.yaml"
+turbo-physai optimization check "$D/optimization_213.yaml" --repo "$CLEAN_LINGBOT_ROOT"
+```

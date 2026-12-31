@@ -9,6 +9,7 @@ import turbo_physai.operators as operators
 
 
 EXPECTED_EXPORTS = {
+    "cast_bias_add",
     "DeformableAggregationFunction",
     "ModulatedDeformConv2dFunction",
     "bev_pool",

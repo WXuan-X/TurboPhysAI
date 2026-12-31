@@ -1,0 +1,58 @@
+schema_version: turbophysai/optimization-config/v1
+kind: OptimizationConfig
+metadata:
+  id: model.lingbot_va.hcu.torch213
+  version: 0.2.0
+  description: HCU training with native Inductor FlexAttention on PyTorch 2.13
+model:
+  name: lingbot_va
+optimization_modules:
+- turbo_physai.optimizations.models.lingbot_va.catalog
+compatibility:
+  dependencies:
+    torch: '==2.13.0'
+    diffusers: ==0.43.0
+    transformers: ==5.27.1
+optimization_groups:
+- id: lingbot_va.timestep_dedup
+  enabled: true
+- id: lingbot_va.rotary_compile
+  enabled: true
+  options:
+    qk_norm: true
+    paired_rope: true
+- id: lingbot_va.linear_addmm
+  enabled: true
+- id: lingbot_va.pointwise_compile
+  enabled: true
+  options:
+    cross_norm: true
+    fuse_cast_bias: true
+    inline_modulation: true
+- id: lingbot_va.attention_backend
+  enabled: true
+  options:
+    cross_fa: true
+    native_flex: true
+- id: lingbot_va.selective_checkpoint
+  enabled: true
+  options:
+    sac_layer_interval: 4
+    adaptive_checkpoint: short
+- id: lingbot_va.fsdp_residency
+  enabled: true
+  options:
+    reduce_scatter_max_input_buffers: 2
+    forward_prefetch_depth: 1
+- id: lingbot_va.train_sync
+  enabled: true
+  options:
+    length_balancing: true
+    persistent_workers: true
+    libero_gfx936_balance: true
+    interstep_balance: true
+    step_timing: false
+    disable_auto_gc: true
+    gc_timing: false
+    sync_mask_sizes: true
+    retain_params_during_accumulation: true

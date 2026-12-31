@@ -42,7 +42,7 @@ def test_launcher_uses_root_and_preserves_patched_entry(tmp_path, override):
     env.update(
         PATH=f"{executable}{os.pathsep}{env.get('PATH', '')}",
         LINGBOT_VA_ROOT=str(model), RUN_ROOT=str(tmp_path / "run outputs"),
-        PYTHONPATH="/existing/modules", LD_LIBRARY_PATH="/existing/libs",
+        PYTHONPATH=f"{ROOT}:/existing/modules", LD_LIBRARY_PATH="/existing/libs",
         OMP_NUM_THREADS="3", ROCBLAS_TENSILE_LIBPATH="/existing/tensile",
         TORCHINDUCTOR_MAX_AUTOTUNE="1",
         TORCHINDUCTOR_COORDINATE_DESCENT_TUNING="1",
@@ -59,8 +59,12 @@ def test_launcher_uses_root_and_preserves_patched_entry(tmp_path, override):
     )
     result = json.loads(completed.stdout)
     assert result["cwd"] == str(model)
+    from importlib.metadata import version
+    extra = []
+    if version("torch").split("+")[0] == "2.13.0":
+        extra = ["--optimization-config", str(RUNTIME.with_name("optimization_213.yaml"))]
     assert result["args"] == [
-        "run", "--model", "lingbot_va", "--log-report",
+        "run", "--model", "lingbot_va", *extra, "--log-report",
         "python", "-m", "torch.distributed.run",
         f"--nproc_per_node={4 if override else 8}",
         f"--local-ranks-filter={'0,1' if override else '0'}",
@@ -70,7 +74,7 @@ def test_launcher_uses_root_and_preserves_patched_entry(tmp_path, override):
         "--save-root", env["RUN_ROOT"], "--extra-argument", "value with spaces",
     ]
     actual = result["env"]
-    assert actual["PYTHONPATH"] == f"{model / 'wan_va'}:/existing/modules"
+    assert actual["PYTHONPATH"] == f"{model / 'wan_va'}:{ROOT}:/existing/modules"
     for key in ["LD_LIBRARY_PATH", "OMP_NUM_THREADS", "ROCBLAS_TENSILE_LIBPATH",
                 "TORCHINDUCTOR_MAX_AUTOTUNE", "TORCHINDUCTOR_COORDINATE_DESCENT_TUNING"]:
         assert actual[key] == env[key]

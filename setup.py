@@ -455,6 +455,10 @@ setup(
             "optimizations/common/configs/.*.generation.json",
             "optimizations/common/*/configs/.*.generation.json",
             "optimizations/models/*/configs/.*.generation.json",
+            "optimizations/models/lingbot_va/blas/*.sh",
+            "optimizations/models/lingbot_va/blas/*.csv",
+            "optimizations/models/lingbot_va/blas/ffn/*.sh",
+            "optimizations/models/lingbot_va/blas/ffn/*.cpp",
             "optimizations/models/lingbot_va/flex_assets/manifest.json",
             "optimizations/models/lingbot_va/flex_assets/templates/*.jinja",
             # _sitedir is deliberately not a package: it must contribute

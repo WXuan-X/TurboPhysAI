@@ -1,1 +1,2 @@
 *.sh text eol=lf
+turbo_physai/optimizations/models/lingbot_va/blas/*.csv text eol=lf

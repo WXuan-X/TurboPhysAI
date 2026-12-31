@@ -8,6 +8,7 @@ from typing import Any
 
 
 _OPERATORS = {
+    "cast_bias_add": ("turbo_physai.operators.cast_bias", "cast_bias_add"),
     "bev_pool": ("turbo_physai.operators._bev_pool", "bev_pool"),
     "bev_pool_prepare": ("turbo_physai.operators._bev_pool", "bev_pool_prepare"),
     "bev_pool_prepare_geometry": (

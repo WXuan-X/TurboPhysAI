@@ -12,9 +12,14 @@ _DEFAULT={'BLOCK_M':128,'BLOCK_N':32,'BLOCK_M1':16,'BLOCK_N1':64,'BLOCK_M2':64,'
 def attention_wrapper(original, options):
     options=dict(options)
     cross_fa=options.pop('cross_fa',False)
+    native = options.pop("native_flex", False)
+    if type(native) is not bool:
+        raise ValueError("native_flex must be bool")
     if type(cross_fa) is not bool:raise ValueError('cross_fa must be bool')
     if set(options)-set(_DEFAULT):raise ValueError('Unknown FlexAttention option')
-    config=dict(_DEFAULT,**options)
+    # Let upstream Inductor benchmark native and optimized schedules. Explicit
+    # user overrides still win. The pinned 2.10 backend uses legacy tiles.
+    config = options if native else dict(_DEFAULT, **options)
     if any(type(v) is not int or v<=0 for v in config.values()):raise ValueError('Flex options must be positive integers')
     @functools.wraps(original)
     def forward(self,query,key,value,dtype=torch.bfloat16):

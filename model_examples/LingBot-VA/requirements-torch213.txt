@@ -1,0 +1,17 @@
+# HCU 镜像已提供 PyTorch、Triton、FlashAttention、einops、tqdm、msgpack 和 Pillow。
+# 本文件只补装 LingBot-VA 训练及权重/数据下载所需依赖。
+diffusers==0.43.0
+transformers==5.27.1
+accelerate==1.16.0
+easydict==1.13
+numpy==2.1.0
+imageio==2.38.0
+websockets==16.1.1
+opencv-python-headless==4.11.0.86
+matplotlib==3.10.9
+ftfy==6.3.1
+safetensors==0.8.0
+lerobot==0.3.3
+scipy==1.18.1
+wandb==0.31.2
+huggingface-hub==2.8.0

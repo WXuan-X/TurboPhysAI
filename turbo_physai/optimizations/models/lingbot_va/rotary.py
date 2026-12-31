@@ -68,10 +68,16 @@ def make_forward(rotate, normalize=None):
 def rotary_wrapper(original, options):
     if os.getenv('TURBO_PHYSAI_DISABLE_TORCH_COMPILE', '0') == '1':
         return original
-    if set(options)-{'qk_norm'}:raise ValueError('Unknown rotary_compile options')
+    if set(options)-{'qk_norm', 'paired_rope'}:raise ValueError('Unknown rotary_compile options')
     enabled=options.get('qk_norm',False)
     if type(enabled) is not bool:raise ValueError('qk_norm must be bool')
+    paired = options.get("paired_rope", False)
+    if type(paired) is not bool:
+        raise ValueError("paired_rope must be bool")
     rotate = torch.compile(rotary_real, backend='inductor', fullgraph=True, dynamic=True)
+    if torch.version.hip and paired:
+        from turbo_physai.operators.paired_rope import rotate_or_fallback
+        rotate = functools.partial(rotate_or_fallback, fallback=rotate)
     normalize=None
     if enabled:
         from .norms import rms_norm, rms_adapter

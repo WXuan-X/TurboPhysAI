@@ -10,6 +10,22 @@ if [[ ! -f "$LINGBOT_VA_ROOT/wan_va/train.py" || ! -f "$LINGBOT_VA_ROOT/wan_va/m
   exit 2
 fi
 
+# Resolve the package used by the launcher, including editable installs.
+profile_args=()
+version="$(python -c 'from importlib.metadata import version; print(version("torch").split("+")[0])')"
+if [[ "$version" == 2.13.0 ]]; then
+  va_dir="$(python -c '
+from importlib.util import find_spec
+from pathlib import Path
+print(Path(find_spec("turbo_physai").origin).parent / "optimizations/models/lingbot_va")
+')"
+  profile_args=(--optimization-config "$va_dir/configs/optimization_213.yaml")
+  # Validate the profile once before spawning ranks. User tuning files win.
+  if [[ "${CONFIG_NAME:-libero_train}" == libero_train && -r "$va_dir/blas/enable.sh" ]]; then
+    source "$va_dir/blas/enable.sh"
+  fi
+fi
+
 CACHE_ROOT="${CACHE_ROOT:-$RUN_ROOT/cache}"
 export TORCHINDUCTOR_CACHE_DIR="${TORCHINDUCTOR_CACHE_DIR:-$CACHE_ROOT/inductor}"
 export TRITON_CACHE_DIR="${TRITON_CACHE_DIR:-$CACHE_ROOT/triton}"
@@ -22,7 +38,7 @@ export TORCHFT_LIGHTHOUSE="${TORCHFT_LIGHTHOUSE:-http://localhost:29510}"
 cd "$LINGBOT_VA_ROOT"
 umask 007
 exec turbo-physai run \
-  --model lingbot_va \
+  --model lingbot_va "${profile_args[@]}" \
   --log-report \
   python -m torch.distributed.run \
     --nproc_per_node="${NGPU:-8}" \
